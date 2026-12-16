@@ -1,0 +1,167 @@
+name: build
+
+# push / PR: macOS (arm64, x64) でビルドし、パーサの単体テストを実行して .dylib を artifact に保存する。
+# v* タグの push: 同じビルドを GitHub Release のアセットに追加する (Windows 版は手元ビルドで Release に付ける)。
+on:
+  push:
+    branches: [main, 'feature/**']
+    tags: ['v*']
+  pull_request:
+
+# 既定は読み取りのみ。Release に書き込むジョブだけ、そのジョブ内で contents: write を付ける。
+permissions:
+  contents: read
+
+env:
+  VLC_VERSION: '3.0.23'
+  # 公式 https://download.videolan.org/pub/videolan/vlc/3.0.23/macosx/*.dmg.sha256 の値
+  VLC_DMG_SHA256_ARM64: fc6fac08d87f538517d44aca0c5e7a244b67c8c4cb589bf478363a7315fd5e0d
+  VLC_DMG_SHA256_X64: ec01530ce69d849dd057fba8876e68ac39bf279dc28de4e9c04e4aec11fc98db
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15        # Apple Silicon (arm64)
+            arch: arm64
+            dmg: arm64
+            dmg_sha256_var: VLC_DMG_SHA256_ARM64
+          - runner: macos-15-intel  # Intel (x64)
+            arch: x64
+            dmg: intel64
+            dmg_sha256_var: VLC_DMG_SHA256_X64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tool versions
+        run: |
+          uname -m
+          sw_vers
+          cc --version
+          make --version | head -n 1
+          python3 --version
+
+      - name: Unit tests
+        run: make test
+
+      - name: Build plugin
+        run: make
+
+      - name: Inspect plugin
+        run: |
+          file build/libwavloop_plugin.dylib
+          lipo -archs build/libwavloop_plugin.dylib
+          otool -L build/libwavloop_plugin.dylib
+          codesign -dv build/libwavloop_plugin.dylib || true
+
+      - name: Package
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then VERSION="$REF_NAME"; else VERSION="$(git rev-parse --short HEAD)"; fi
+          NAME="vlc-wav-loop-${VERSION}-macos-${ARCH}"
+          mkdir -p "dist/${NAME}"
+          cp build/libwavloop_plugin.dylib README.md LICENSE docs/INSTALL-macos.txt scripts/vlc-wavloop.sh "dist/${NAME}/"
+          (cd dist && zip -r "../${NAME}.zip" "${NAME}")
+          echo "ZIP=${NAME}.zip" >> "$GITHUB_ENV"
+          shasum -a 256 "${NAME}.zip"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vlc-wav-loop-macos-${{ matrix.arch }}
+          path: ${{ env.ZIP }}
+          if-no-files-found: error
+
+      # --- 実 VLC (公式 dmg) に読み込ませる確認。VLC.app は署名/Hardened Runtime のため、未署名プラグインが
+      # 拒否される可能性がある。結果は記録するだけで、ビルドの成否には影響させない (continue-on-error)。
+      - name: Install official VLC (dmg, sha256 verified)
+        id: vlc
+        continue-on-error: true
+        env:
+          DMG: ${{ matrix.dmg }}
+          SHA_VAR: ${{ matrix.dmg_sha256_var }}
+        run: |
+          FILE="vlc-${VLC_VERSION}-${DMG}.dmg"
+          curl -fsSL -o "${RUNNER_TEMP}/${FILE}" "https://download.videolan.org/pub/videolan/vlc/${VLC_VERSION}/macosx/${FILE}"
+          EXPECTED="${!SHA_VAR}"
+          echo "${EXPECTED}  ${RUNNER_TEMP}/${FILE}" | shasum -a 256 -c -
+          mkdir -p "${RUNNER_TEMP}/vlcmnt"
+          hdiutil attach -nobrowse -readonly -mountpoint "${RUNNER_TEMP}/vlcmnt" "${RUNNER_TEMP}/${FILE}"
+          cp -R "${RUNNER_TEMP}/vlcmnt/VLC.app" "${RUNNER_TEMP}/VLC.app"
+          hdiutil detach "${RUNNER_TEMP}/vlcmnt"
+          echo "VLC_EXE=${RUNNER_TEMP}/VLC.app/Contents/MacOS/VLC" >> "$GITHUB_ENV"
+
+      - name: VLC code signature info
+        if: steps.vlc.outcome == 'success'
+        continue-on-error: true
+        run: |
+          codesign -dv --verbose=4 "${RUNNER_TEMP}/VLC.app" 2>&1 | head -n 30
+          codesign -d --entitlements - "${RUNNER_TEMP}/VLC.app" 2>&1 | head -n 40
+
+      - name: vlc-check (plugin as built)
+        if: steps.vlc.outcome == 'success'
+        id: check1
+        continue-on-error: true
+        run: make vlc-check
+
+      - name: vlc-check (plugin re-signed ad-hoc, quarantine cleared)
+        if: steps.vlc.outcome == 'success' && steps.check1.outcome != 'success'
+        continue-on-error: true
+        run: |
+          xattr -cr build/libwavloop_plugin.dylib
+          codesign --force --sign - build/libwavloop_plugin.dylib
+          make vlc-check
+
+      - name: VLC log (tail)
+        if: always() && steps.vlc.outcome == 'success'
+        continue-on-error: true
+        run: tail -n 60 build/vlc-check/vlc.log || true
+
+  release-assets:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: macos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: vlc-wav-loop-macos-*
+          merge-multiple: true
+          path: assets
+
+      # Release は、タグを push した後に手動で作る運用。作られるまで最大 15 分待つ。
+      # 間に合わなかった場合は、Release を作ってからこのジョブを再実行する。
+      - name: Wait for the Release
+        run: |
+          for i in $(seq 1 30); do
+            if gh release view "$TAG" >/dev/null 2>&1; then exit 0; fi
+            echo "Release $TAG not found yet ($i/30)"
+            sleep 30
+          done
+          echo "Release $TAG was not created; create it and re-run this job." >&2
+          exit 1
+
+      - name: Update SHA256SUMS.txt and upload assets
+        working-directory: assets
+        run: |
+          ls -l
+          gh release download "$TAG" --pattern SHA256SUMS.txt --dir existing || true
+          touch existing/SHA256SUMS.txt 2>/dev/null || { mkdir -p existing; touch existing/SHA256SUMS.txt; }
+          grep -v -- '-macos-' existing/SHA256SUMS.txt > SHA256SUMS.txt || true
+          sha256sum ./*.zip | sed "s# \./# #" >> SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" ./*.zip ./SHA256SUMS.txt --clobber

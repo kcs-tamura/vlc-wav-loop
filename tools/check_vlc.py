@@ -7,7 +7,7 @@
   - vlc.exe はタイムアウトで必ず終了させる
 VLC のインストールフォルダには何も書き込まない。
 
-使い方: python tools/check_vlc.py --vlc-dir <VLC> --plugin <dll> --work <作業ディレクトリ>
+使い方: python tools/check_vlc.py --vlc-exe <vlc.exe または VLC の実行ファイル> --plugin <dll/dylib> --work <作業ディレクトリ>
 """
 import argparse
 import os
@@ -45,12 +45,12 @@ def unroll(data, align, loop, reps):
     return data[:l1] + data[l0:l1] * reps + data[l1:]
 
 
-def run_vlc(vlc_dir, plugin_dir, wav, out_wav, log, extra, timeout):
+def run_vlc(vlc_exe, plugin_dir, wav, out_wav, log, extra, timeout):
     for p in (out_wav, log):
         p.unlink(missing_ok=True)
     # VLC 3.0 に --plugin-path は無い。環境変数 VLC_PLUGIN_PATH で追加フォルダを渡す (このプロセスだけ)
     env = dict(os.environ, VLC_PLUGIN_PATH=str(plugin_dir))
-    cmd = [str(Path(vlc_dir) / "vlc.exe"), "-I", "dummy", "--ignore-config",
+    cmd = [str(vlc_exe), "-I", "dummy", "--ignore-config",
            "--aout", "afile", f"--audiofile-file={out_wav}",
            "--audiofile-format=s16", "--no-video", "--file-logging", f"--logfile={log}",
            "--log-verbose=2", "--play-and-exit", *extra, str(wav)]
@@ -67,7 +67,7 @@ def run_vlc(vlc_dir, plugin_dir, wav, out_wav, log, extra, timeout):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--vlc-dir", required=True)
+    ap.add_argument("--vlc-exe", required=True, help="vlc.exe (Windows) / VLC.app/Contents/MacOS/VLC (macOS)")
     ap.add_argument("--plugin", required=True)
     ap.add_argument("--work", required=True)
     args = ap.parse_args()
@@ -89,7 +89,7 @@ def main():
         print(title)
         wav = ROOT / "tests" / "data" / wav_name
         out, log = work / "out.wav", work / "vlc.log"
-        timed_out = run_vlc(args.vlc_dir, plugin_root, wav, out, log, extra, timeout)
+        timed_out = run_vlc(args.vlc_exe, plugin_root, wav, out, log, extra, timeout)
         logtxt = log.read_text(errors="replace") if log.exists() else ""
         check("vlc が終了した" if not allow_timeout else "vlc を終了させた", allow_timeout or not timed_out)
         if not out.exists():

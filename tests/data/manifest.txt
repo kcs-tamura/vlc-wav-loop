@@ -1,0 +1,16 @@
+smpl_pcm16_mono.wav ok tag=1 ch=1 rate=8000 bits=16 align=2 data_off=44 data_size=1600 loops=0:200-599
+no_smpl.wav ok tag=1 ch=1 rate=8000 bits=16 align=2 data_off=44 data_size=1600 loops=
+smpl_two_loops_stereo.wav ok tag=1 ch=2 rate=8000 bits=16 align=4 data_off=44 data_size=1600 loops=0:100-299,0:50-349
+extra_chunks.wav ok tag=1 ch=1 rate=8000 bits=16 align=2 data_off=82 data_size=1600 loops=0:10-790
+extensible_pcm24_stereo.wav ok tag=1 ch=2 rate=8000 bits=24 align=6 data_off=68 data_size=3000 loops=0:100-399
+float32_mono.wav ok tag=3 ch=1 rate=8000 bits=32 align=4 data_off=44 data_size=1600 loops=0:100-299
+odd_padding_u8.wav ok tag=1 ch=1 rate=8000 bits=8 align=1 data_off=56 data_size=501 loops=0:100-400
+smpl_truncated.wav ok tag=1 ch=1 rate=8000 bits=16 align=2 data_off=44 data_size=1600 loops=
+bad_chunk_size.wav ok tag=1 ch=1 rate=8000 bits=16 align=2 data_off=44 data_size=1600 loops=
+data_truncated.wav ok tag=1 ch=1 rate=8000 bits=16 align=2 data_off=44 data_size=1600 loops= data_truncated=1
+smpl_zero_loops.wav ok tag=1 ch=1 rate=8000 bits=16 align=2 data_off=44 data_size=1600 loops=
+loop_out_of_range.wav ok tag=1 ch=1 rate=8000 bits=16 align=2 data_off=44 data_size=1600 loops=0:200-5000
+not_riff.wav E_NOT_WAV
+rf64.wav E_UNSUPPORTED
+no_fmt.wav E_NO_FMT
+no_data.wav E_NO_DATA

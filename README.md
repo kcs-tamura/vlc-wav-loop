@@ -25,6 +25,7 @@ VLC 3.0 で WAV ファイルを再生するとき、WAV に埋め込まれたル
 ## 必要なもの
 
 - Windows x64、VLC 3.0.x(64 bit。3.0.23 で確認)
+- macOS(arm64 / Intel x64)、VLC 3.0.x の公式 VLC.app。GitHub Actions でビルドしています(下の「macOS」)
 - ビルドする場合: [w64devkit](https://github.com/skeeto/w64devkit)(gcc、make、gendef、dlltool)と Python 3
 
 ## ビルド
@@ -53,6 +54,13 @@ VLC 3.0 には、ユーザー領域のプラグインフォルダを自動で探
 プラグインのキャッシュ(`plugins.dat`)の再生成は不要です。キャッシュが無いフォルダは起動時にスキャンされます。`vlc --reset-plugins-cache` は VLC 本体の `plugins\plugins.dat` を書き換えようとするため、使わないでください。
 
 アンインストールは、`%LOCALAPPDATA%\vlc-wav-loop` を削除し、設定した場合は環境変数を戻すだけです。
+
+## macOS
+
+Mac 版は GitHub Actions(`.github/workflows/build.yml`)でビルドします。`make` / `make test` は Windows と同じ手順で、拡張子は `.dylib`、リンクは `-dynamiclib -undefined dynamic_lookup`(VLC 本体が読み込み済みの libvlccore に実行時に結びつける)です。インストール手順は [docs/INSTALL-macos.txt](docs/INSTALL-macos.txt) にあります。VLC.app の中にはコピーしません。
+
+- 確認できたこと(Actions の macOS ランナー、VLC 3.0.23 公式 dmg): 単体テスト、公式 VLC.app への `VLC_PLUGIN_PATH` 経由での読み込み、`make vlc-check` と同じ出力照合(arm64 / x64 とも合格)。公式 VLC.app は Hardened Runtime ですが `disable-library-validation` の権限が付いているため、ad-hoc 署名(arm64 ではリンカが自動で付ける)または未署名のプラグインを読み込めました。
+- 未確認: 実機での耳での確認、GUI、シーク、ブラウザでダウンロードした場合の隔離属性(Gatekeeper)の影響。ダウンロードした場合は `xattr -dr com.apple.quarantine` で隔離属性を外してください。
 
 ## 使い方
 

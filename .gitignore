@@ -1,0 +1,26 @@
+# ビルド物・一時ファイル
+build/
+dist/
+out/
+tmp/
+*.o
+*.obj
+*.dll
+*.exe
+*.luac
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# エディタ・OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+
+# ローカル設定・秘密情報
+.env
+*.local

@@ -1,0 +1,28 @@
+vlc-wav-loop (macOS) インストール手順 [実機の音・GUI は未確認]
+
+この zip の libwavloop_plugin.dylib は、GitHub Actions で VLC 3.0.23 のヘッダを使ってビルドしたものです。
+GitHub Actions の macOS ランナーで、公式の VLC 3.0.23 (VLC.app) に読み込ませ、ループ展開された出力が\n期待どおりになることまでは確認しています。実機での耳での確認、GUI、シーク、Gatekeeper の影響は未確認です。
+
+1. ファイルを置く
+   mkdir -p "$HOME/Library/Application Support/vlc-wav-loop/plugins/stream_filter"
+   cp libwavloop_plugin.dylib "$HOME/Library/Application Support/vlc-wav-loop/plugins/stream_filter/"
+   (VLC.app の中には置きません。VLC.app を変更すると署名が壊れます)
+
+2. 隔離属性を外す (ブラウザでダウンロードした場合)
+   xattr -dr com.apple.quarantine "$HOME/Library/Application Support/vlc-wav-loop/plugins"
+
+3. VLC を、プラグインの場所を教えて起動する (この起動だけに有効)
+   ./vlc-wavloop.sh 曲.wav
+   または
+   VLC_PLUGIN_PATH="$HOME/Library/Application Support/vlc-wav-loop/plugins" /Applications/VLC.app/Contents/MacOS/VLC 曲.wav
+
+   VLC 3.0 はユーザー領域のプラグインフォルダを自動では探しません。
+   環境変数 VLC_PLUGIN_PATH に書かれたフォルダだけが、VLC.app の plugins に加えて読み込まれます。
+
+4. 読み込まれない場合
+   公式の VLC.app 3.0.23 は Hardened Runtime ですが、ライブラリ検証を無効にする権限が付いており、
+   Actions では未署名/ad-hoc 署名のプラグインを読み込めました。それでも読み込まれない場合は次を試してください。
+   - ad-hoc 署名: codesign --force --sign - libwavloop_plugin.dylib
+   - -vv 付きで起動し、"wavloop" や dlopen のエラーをログで確認する
+
+オプション、制限事項は README.md を参照してください。ライセンスは MIT(LICENSE)です。
